@@ -1,0 +1,8 @@
+# TEMPORARY: preview of dieu.dev #9 (/docs). Revert after #9 merges.
+# Images from dieu.dev branch tmp/docs-preview-pr9 (feat/docs 457fbb8).
+web:
+  image:
+    tag: tmp-docs-pr9-457fbb8
+api:
+  image:
+    tag: tmp-docs-pr9-457fbb8
