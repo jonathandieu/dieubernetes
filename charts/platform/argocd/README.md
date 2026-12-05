@@ -12,10 +12,15 @@ approving it.
 
 ## Adoption
 
-The live release was installed by Terraform (`helm_release.argocd`,
-terraform-provider-helm). Argo CD adopts it in place: same release name
-`argocd`, same 49 objects, identical ConfigMaps. Only the image and version
-labels change. Nothing is reinstalled.
+Terraform installs Argo CD once, as the day-0 bootstrap for a new platform
+cluster (`helm_release.argocd`, chart `9.7.0`, in
+`clusters/dieubernetes-platform-do-atl1/main.tf` on `jonathandieu/terraform`).
+`helm_release.argocd_root` then syncs `argocd/apps`, picks up this
+Application, and Argo CD manages itself from then on.
+
+Same release name `argocd`, same 49 objects, identical ConfigMaps. The first
+sync changes the image, the version labels, and the CRD annotations below.
+Nothing is reinstalled.
 
 - Tracking is by annotation (`application.instanceLabelKey` is
   `argocd.argoproj.io/instance`). Helm's `app.kubernetes.io/instance` labels
@@ -31,31 +36,20 @@ labels change. Nothing is reinstalled.
 - `argocd-redis-secret-init` runs as a PreSync hook on every sync. It only
   creates `argocd-redis` if missing.
 
-## One-time manual steps
+## Terraform
 
-Before merging the adoption PR, make sure Terraform cannot touch the release.
-If workspace `dieubernetes-platform-do-atl1` still has `helm_release.argocd` in
-state, an apply reverts it to `v3.4.4`, and deleting the resource from config
-uninstalls Argo CD. Detach it without destroying:
+Terraform stays the installer. Without the block below, the next apply runs
+`helm upgrade` and rolls the release back to chart `9.7.0` (`v3.4.4`) over
+this Application. Add it to `helm_release.argocd` in the terraform repo:
 
 ```hcl
-removed {
-  from = helm_release.argocd
-  lifecycle {
-    destroy = false
-  }
+lifecycle {
+  ignore_changes = all
 }
 ```
 
-After the first sync is Healthy, delete the stale Helm release records so no
-one runs `helm upgrade` against a release Argo CD now owns. This removes only
-the release history, not the resources:
-
-```bash
-kubectl config use-context do-atl1-dieubernetes-platform-do-atl1
-kubectl -n argocd get application argocd
-kubectl -n argocd delete secret -l owner=helm,name=argocd
-```
+Leave the Helm release Secrets (`sh.helm.release.v1.argocd.v*`) in place.
+Deleting them makes Terraform treat the release as missing and reinstall it.
 
 ## Verify
 
