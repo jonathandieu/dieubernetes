@@ -1,3 +1,18 @@
+# Non-secret connection settings. Passwords, SECRET_KEY_BASE, and TOTP_VAULT_KEY
+# live in 1Password item credentials.onePasswordItem (vault 1Password) and are
+# materialized by templates/externalsecret.yaml. Usernames stay here.
+credentials:
+  onePasswordItem: plausible.credentials
+  secretName: &plausibleCredentials plausible-credentials
+  postgres:
+    username: &pgUser postgres
+    port: 5432
+    database: &pgDb plausible_db
+  clickhouse:
+    username: &chUser clickhouse
+    port: 8123
+    database: &chDb plausible_events_db
+
 plausible-analytics:  # imio/plausible-analytics
   image:
     # Explicit repository + tag (rather than relying on the subchart's own
@@ -16,13 +31,16 @@ plausible-analytics:  # imio/plausible-analytics
   baseURL: "https://analytics.dieu.dev"
   disableRegistration: true
 
-  # DB connection URLs. The chart's defaults point at `plausible-analytics-*`
-  # hostnames, but our Helm release is named `plausible`, so the bundled
-  # subchart Services are `plausible-postgresql` and `plausible-clickhouse`.
-  # Only the host portion is wrong; the credentials match the subchart auth
-  # (postgres/postgres, clickhouse/password) set in the dependency defaults.
-  databaseURL: "postgres://postgres:postgres@plausible-postgresql:5432/plausible_db"
-  clickhouseDatabaseURL: "http://clickhouse:password@plausible-clickhouse:8123/plausible_events_db"
+  # The subchart defaults still embed database URLs. Empty wins over those
+  # defaults; templates/externalsecret.yaml builds the URLs the app reads.
+  databaseURL: ""
+  clickhouseDatabaseURL: ""
+  # Upstream ships a sample TOTP_VAULT_KEY. The app reads the ESO secret instead.
+  totpVaultKey: ""
+
+  secret:
+    create: false
+    existingSecret: *plausibleCredentials
 
   # containerd leaves nofile effectively unlimited (~2^30). BEAM sizes its
   # port table from OPEN_MAX when ERL_MAX_PORTS is unset, so idle Plausible
@@ -41,7 +59,32 @@ plausible-analytics:  # imio/plausible-analytics
     limits:
       memory: 1Gi
 
+  postgresql:
+    auth:
+      username: *pgUser
+      database: *pgDb
+      existingSecret: *plausibleCredentials
+      secretKeys:
+        adminPasswordKey: postgres-password
+      # secretKeyRef injects only postgres-password. The default password-file
+      # mount would project every key in the shared Secret into the DB pod.
+      usePasswordFiles: false
+    primary:
+      # Replaced by templates/networkpolicy.yaml. The subchart's allowExternal
+      # false still admits a "<release>-postgresql-client: true" pod label.
+      networkPolicy:
+        enabled: false
+
   clickhouse:
+    auth:
+      username: *chUser
+      database: *chDb
+      existingSecret: *plausibleCredentials
+      # Empty existingSecretKey makes the chart look up a blank key.
+      existingSecretKey: admin-password
+    # Same reason as postgresql: the subchart policy cannot express a single from selector.
+    networkPolicy:
+      enabled: false
     # Bitnami's default resourcesPreset "small" caps ClickHouse at a 768Mi limit.
     # ClickHouse sets its memory tracker to 90% of the cgroup limit (~691Mi),
     # too little to run background merges and system-log flushes, so it
