@@ -1,0 +1,20 @@
+# Values for the `argocd` Helm release on dieubernetes-platform-do-atl1.
+# Argo CD does not manage itself. Apply with the command in README.md.
+# configs.secret.argocdServerAdminPassword is set on the release only and
+# must never be committed here.
+
+global:
+  image:
+    repository: quay.io/argoproj/argocd
+    tag: v3.4.16
+
+applicationSet:
+  enabled: true
+
+configs:
+  params:
+    server.insecure: true
+
+server:
+  service:
+    type: ClusterIP
