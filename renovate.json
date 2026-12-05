@@ -3,8 +3,9 @@
   "extends": ["config:recommended"],
   "packageRules": [
     {
-      "description": "Argo CD chart and image land in one PR",
+      "description": "Argo CD chart and image patches land in one PR",
       "matchPackageNames": ["argo-cd", "quay.io/argoproj/argocd"],
+      "matchUpdateTypes": ["patch"],
       "groupName": "argo-cd"
     },
     {
