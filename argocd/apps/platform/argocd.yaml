@@ -1,0 +1,33 @@
+# Argo CD manages its own release. Standalone Application rather than an
+# entry in appset.yaml: generated Applications carry the resources
+# finalizer, so losing the argocd-active label would cascade-delete Argo CD.
+# No finalizer here, so deleting this Application orphans Argo CD instead.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/jonathandieu/dieubernetes
+      targetRevision: HEAD
+      ref: values
+    - repoURL: https://github.com/jonathandieu/dieubernetes
+      targetRevision: HEAD
+      path: charts/platform/argocd
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - values.yaml
+          - "$values/clusters/platform-do-atl1/overrides/argocd.yaml"
+        ignoreMissingValueFiles: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
