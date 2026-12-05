@@ -2,8 +2,27 @@ kube-prometheus-stack:
   grafana:
     enabled: false  # using Grafana Cloud
 
+  # DOKS runs the control plane and Cilium replaces kube-proxy, so these
+  # targets never come up and their stock rules page as critical forever.
+  kubeControllerManager:
+    enabled: false
+  kubeScheduler:
+    enabled: false
+  kubeProxy:
+    enabled: false
+  kubeEtcd:
+    enabled: false
+
+  defaultRules:
+    disabled:
+      # Covered by PodStuckWaiting in templates/prometheusrule-ops-health.yaml.
+      KubePodCrashLooping: true
+
   prometheus:
     prometheusSpec:
+      # Set per cluster in clusters/<name>/overrides. Rides along on every
+      # alert and remote-written series.
+      externalLabels: {}
       remoteWrite:
         - url: https://prometheus-prod-66-prod-us-east-3.grafana.net/api/prom/push
           basicAuth:
@@ -19,6 +38,24 @@ kube-prometheus-stack:
     alertmanagerSpec:
       secrets:
         - alertmanager-slack-webhook
+      # Optional mounts: a missing 1Password item must not stop Alertmanager
+      # from starting and taking Slack down with it.
+      volumes:
+        - name: ntfy
+          secret:
+            secretName: alertmanager-ntfy
+            optional: true
+        - name: healthchecks
+          secret:
+            secretName: alertmanager-healthchecks
+            optional: true
+      volumeMounts:
+        - name: ntfy
+          mountPath: /etc/alertmanager/ntfy
+          readOnly: true
+        - name: healthchecks
+          mountPath: /etc/alertmanager/healthchecks
+          readOnly: true
     config:
       global:
         resolve_timeout: 5m
@@ -52,9 +89,24 @@ kube-prometheus-stack:
         repeat_interval: 12h
         receiver: 'slack'
         routes:
-          - receiver: 'null'
+          # Dead man's switch: healthchecks.io alerts when the pings stop.
+          - receiver: 'healthchecks'
             matchers:
               - alertname = "Watchdog"
+            group_wait: 0s
+            group_interval: 1m
+            repeat_interval: 5m
+          - receiver: 'null'
+            matchers:
+              - alertname = "InfoInhibitor"
+          # Page on critical, and keep the record (and the resolve) in Slack.
+          - receiver: 'ntfy'
+            matchers:
+              - severity = "critical"
+            continue: true
+          - receiver: 'slack'
+            matchers:
+              - severity = "critical"
       receivers:
         - name: 'null'
         - name: 'slack'
@@ -62,11 +114,109 @@ kube-prometheus-stack:
             - api_url_file: /etc/alertmanager/secrets/alertmanager-slack-webhook/webhook-url
               channel: '#alerts'
               send_resolved: true
+        # Files come from templates/alertmanager-ntfy.yaml. ntfy.sh renders the
+        # Alertmanager payload with its built-in template; the URL carries
+        # priority and tags. No resolves: they would arrive at priority 5 too.
+        - name: 'ntfy'
+          webhook_configs:
+            - url_file: /etc/alertmanager/ntfy/url
+              send_resolved: false
+              max_alerts: 5
+              http_config:
+                authorization:
+                  type: Bearer
+                  credentials_file: /etc/alertmanager/ntfy/token
+        - name: 'healthchecks'
+          webhook_configs:
+            - url_file: /etc/alertmanager/healthchecks/url
+              send_resolved: false
       templates:
         - '/etc/alertmanager/config/*.tmpl'
 
+# Cluster name for ntfy tags and the cluster external label. Set per cluster.
+clusterName: ""
+
 alertmanagerSlackWebhook:
   onePasswordItem: alertmanager.slack-webhook
+
+# Critical alerts go to hosted ntfy.sh (it has to outlive the clusters).
+# Item fields: credential = access token (tk_...), topic = topic name.
+# On the free tier a topic cannot be reserved, so anyone who knows its name
+# can read and publish. This repo is public: keep the topic in 1Password
+# unless it is reserved on a paid tier, then set `topic` here instead.
+ntfy:
+  onePasswordItem: ntfy.alertmanager
+  server: https://ntfy.sh
+  topic: ""
+  priority: 5
+  tags: [rotating_light]
+
+# Watchdog ping URL, one healthchecks.io check per cluster so a single dead
+# cluster still trips its own check.
+healthchecksWatchdog:
+  onePasswordItem: healthchecks.watchdog
+  onePasswordField: credential
+
+# Rules in templates/prometheusrule-ops-health.yaml. Argo CD and the
+# blackbox probes only exist on platform.
+opsHealthRules:
+  argocd: false
+  probes: false
+
+# Scrape the Argo CD application controller (argocd_app_info). Argo CD is
+# installed outside this repo and ships no metrics Service, so use a PodMonitor.
+argocdMetrics:
+  enabled: false
+  namespace: argocd
+
+# Public HTTP probes. Run from platform only. Probes are severity-labelled:
+# critical pages through ntfy, warning goes to Slack.
+blackboxProbes:
+  enabled: false
+  interval: 60s
+  targets:
+    critical:
+      http_2xx:
+        - https://dieu.dev
+        - https://recipes.dieu.dev
+        - https://grafana.dieu.dev
+      # Loki OTLP gateway: 401 without credentials means it is up.
+      http_401:
+        - https://otlp.dieu.dev/otlp/v1/logs
+    warning:
+      http_2xx:
+        - https://preview.dieu.dev
+
+prometheus-blackbox-exporter:
+  enabled: false
+  config:
+    modules:
+      http_2xx:
+        prober: http
+        timeout: 10s
+        http:
+          follow_redirects: true
+          preferred_ip_protocol: ip4
+          valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      http_401:
+        prober: http
+        timeout: 10s
+        http:
+          follow_redirects: false
+          preferred_ip_protocol: ip4
+          valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+          valid_status_codes: [401]
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# Ops health dashboard, loaded by the Grafana sidecar. Only renders where
+# Grafana runs.
+opsHealthDashboard:
+  enabled: true
 
 grafanaCloud:
   onePasswordItem: grafana.prometheus

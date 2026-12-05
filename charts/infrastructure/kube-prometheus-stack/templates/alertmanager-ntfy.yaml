@@ -1,0 +1,43 @@
+{{- with .Values.ntfy }}
+{{- if and .topic (not (regexMatch "^[-_A-Za-z0-9]{1,64}$" .topic)) }}
+{{- fail "ntfy.topic must match [-_A-Za-z0-9]{1,64}" }}
+{{- end }}
+{{- $tags := .tags }}
+{{- if $.Values.clusterName }}
+{{- $tags = append $tags $.Values.clusterName }}
+{{- end }}
+{{- $query := printf "template=alertmanager&priority=%v&tags=%s" .priority (join "," $tags) }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: alertmanager-ntfy
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  # Rarely rotated; keep 1Password API calls down (rate limit, audit H4).
+  refreshInterval: 24h
+  secretStoreRef:
+    name: onepassword
+    kind: ClusterSecretStore
+  target:
+    name: alertmanager-ntfy
+    template:
+      engineVersion: v2
+      data:
+        token: '{{ `{{ .credential }}` }}'
+        {{- if .topic }}
+        url: {{ printf "%s/%s?%s" .server .topic $query | quote }}
+        {{- else }}
+        url: '{{ .server }}/{{ `{{ .topic }}` }}?{{ $query }}'
+        {{- end }}
+  data:
+    - secretKey: credential
+      remoteRef:
+        key: {{ .onePasswordItem }}/credential
+    {{- if not .topic }}
+    - secretKey: topic
+      remoteRef:
+        key: {{ .onePasswordItem }}/topic
+    {{- end }}
+{{- end }}

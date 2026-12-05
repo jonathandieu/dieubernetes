@@ -11,6 +11,9 @@ cert-manager:
     enabled: true
     servicemonitor:
       enabled: true
+      # kube-prometheus-stack only selects monitors with this label.
+      labels:
+        release: kube-prometheus-stack
 
 # Cloudflare Origin CA issuer. Token is 1Password item cloudflare.api-token
 # (field credential); the token needs Zone / SSL and Certificates / Edit.

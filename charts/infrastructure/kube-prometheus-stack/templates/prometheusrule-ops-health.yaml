@@ -1,0 +1,145 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ops-health
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: {{ .Release.Name }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: ops-health.external-secrets
+      rules:
+        - alert: ExternalSecretNotReady
+          expr: max by (namespace, name) (externalsecret_status_condition{condition="Ready",status="False"}) == 1
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `ExternalSecret {{ $labels.namespace }}/{{ $labels.name }} is not Ready` | quote }}
+            description: Secret rotations are not reaching the cluster. Check `kubectl -n <ns> describe externalsecret <name>` and ESO logs (1Password rate limit, wrong vault, missing field).
+        - alert: ClusterSecretStoreNotReady
+          expr: max by (name) (clustersecretstore_status_condition{condition="Ready",status="False"}) == 1
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: {{ `ClusterSecretStore {{ $labels.name }} is not Ready` | quote }}
+            description: Every ExternalSecret on this cluster stops syncing. Check the 1Password service account token and rate limit.
+        - alert: ExternalSecretsMetricsAbsent
+          expr: absent(up{job="external-secrets-metrics"} == 1)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: ESO metrics are not being scraped
+            description: ExternalSecret alerts cannot fire without them.
+
+    - name: ops-health.pods
+      rules:
+        - alert: PodStuckWaiting
+          expr: max by (namespace, pod, container, reason) (kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull|CrashLoopBackOff|CreateContainerConfigError"}) == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) stuck in {{ $labels.reason }}` | quote }}
+            description: {{ `Container has been in {{ $labels.reason }} for 15m.` | quote }}
+
+    - name: ops-health.cert-manager
+      rules:
+        - alert: CertificateNotReady
+          expr: max by (namespace, name) (certmanager_certificate_ready_status{condition=~"False|Unknown"}) == 1
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready` | quote }}
+            description: Check `kubectl -n <ns> describe certificate <name>` and the CertificateRequest.
+        - alert: CertificateExpiringSoon
+          expr: (min by (namespace, name) (certmanager_certificate_expiration_timestamp_seconds) - time()) < 14 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }}` | quote }}
+            description: cert-manager renews well before 14 days, so renewal is failing.
+        - alert: CertificateExpiryImminent
+          expr: (min by (namespace, name) (certmanager_certificate_expiration_timestamp_seconds) - time()) < 3 * 86400
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: {{ `Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }}` | quote }}
+        - alert: CertManagerMetricsAbsent
+          expr: absent(up{job="cert-manager"} == 1)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: cert-manager metrics are not being scraped
+            description: Certificate alerts cannot fire without them.
+{{- if .Values.opsHealthRules.argocd }}
+
+    - name: ops-health.argocd
+      rules:
+        - alert: ArgoCDAppDegraded
+          expr: max by (name, dest_server, health_status) (argocd_app_info{health_status=~"Degraded|Missing"}) == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Argo CD app {{ $labels.name }} is {{ $labels.health_status }}` | quote }}
+        - alert: ArgoCDAppOutOfSync
+          expr: max by (name, dest_server) (argocd_app_info{sync_status="OutOfSync"}) == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Argo CD app {{ $labels.name }} has been OutOfSync for 1h` | quote }}
+            description: Auto-sync is not converging. Check `argocd app diff` and the sync error.
+        - alert: ArgoCDMetricsAbsent
+          expr: absent(argocd_app_info)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Argo CD application metrics are not being scraped
+{{- end }}
+{{- if .Values.opsHealthRules.probes }}
+
+    - name: ops-health.probes
+      rules:
+        - alert: PublicEndpointDown
+          expr: probe_success{probe_severity="critical"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: {{ `{{ $labels.instance }} is failing its HTTP probe` | quote }}
+            description: Failed for 5m from the platform cluster. Check Cloudflare, the gateway, and the backing pods.
+        - alert: PublicEndpointUnhealthy
+          expr: probe_success{probe_severity="warning"} == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `{{ $labels.instance }} is failing its HTTP probe` | quote }}
+            description: Failed for 15m from the platform cluster. Not paged.
+        - alert: PublicCertExpiringSoon
+          expr: (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: {{ `Edge certificate for {{ $labels.instance }} expires in {{ $value | humanizeDuration }}` | quote }}
+        - alert: BlackboxProbesAbsent
+          expr: absent(probe_success)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: No blackbox probe results
+            description: Public endpoint alerts cannot fire without them.
+{{- end }}

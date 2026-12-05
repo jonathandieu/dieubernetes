@@ -1,0 +1,28 @@
+{{- if .Values.blackboxProbes.enabled }}
+{{- range $severity, $modules := .Values.blackboxProbes.targets }}
+{{- range $module, $urls := $modules }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: public-{{ $severity }}-{{ $module | replace "_" "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    release: {{ $.Release.Name }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  jobName: blackbox
+  interval: {{ $.Values.blackboxProbes.interval }}
+  module: {{ $module }}
+  prober:
+    url: {{ $.Release.Name }}-prometheus-blackbox-exporter.{{ $.Release.Namespace }}.svc:9115
+  targets:
+    staticConfig:
+      static:
+        {{- toYaml $urls | nindent 8 }}
+      labels:
+        probe_severity: {{ $severity }}
+{{- end }}
+{{- end }}
+{{- end }}

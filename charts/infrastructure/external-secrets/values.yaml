@@ -1,2 +1,8 @@
 external-secrets:
   installCRDs: true
+  # externalsecret_status_condition / clustersecretstore_status_condition for
+  # the ops-health alerts. Skipped where the ServiceMonitor CRD is missing.
+  serviceMonitor:
+    enabled: true
+    additionalLabels:
+      release: kube-prometheus-stack

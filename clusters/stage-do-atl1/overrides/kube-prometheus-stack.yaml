@@ -1,0 +1,11 @@
+clusterName: stage-do-atl1
+
+# Own healthchecks.io check, so a dead stage cluster trips its own alarm.
+healthchecksWatchdog:
+  onePasswordField: stage
+
+kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      externalLabels:
+        cluster: stage-do-atl1

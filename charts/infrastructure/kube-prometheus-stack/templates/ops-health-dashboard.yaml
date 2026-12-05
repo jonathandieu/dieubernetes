@@ -1,0 +1,12 @@
+{{- if and .Values.opsHealthDashboard.enabled (index .Values "kube-prometheus-stack" "grafana" "enabled") }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ops-health-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  ops-health.json: |-
+{{ .Files.Get "dashboards/ops-health.json" | indent 4 }}
+{{- end }}

@@ -10,10 +10,30 @@
 grafanaHttpRoute:
   enabled: true
 
+clusterName: platform-do-atl1
+
+# Argo CD and the public probes live here only.
+opsHealthRules:
+  argocd: true
+  probes: true
+
+argocdMetrics:
+  enabled: true
+
+blackboxProbes:
+  enabled: true
+
+prometheus-blackbox-exporter:
+  enabled: true
+
 grafanaAdmin:
   enabled: true
 
 kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      externalLabels:
+        cluster: platform-do-atl1
   grafana:
     enabled: true
     admin:
