@@ -5,32 +5,29 @@ metadata:
   namespace: argocd
 spec:
   goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  # A generated Application removed from this set must not cascade-delete
+  # its resources (Mealie's PVC). Sync-time prune is unchanged.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
   generators:
-    - matrix:
-        generators:
-          - clusters:
-              selector:
-                matchExpressions:
-                  - {key: purpose, operator: In, values: [prod, stage]}
-          - list:
-              elements:
-                - app: mealie
-                  namespace: mealie
-                  wave: "0"
-                - app: plausible
-                  namespace: plausible
-                  wave: "0"
-                - app: changedetection
-                  namespace: changedetection
-                  wave: "0"
-                - app: dieu-dev
-                  namespace: dieu-dev
-                  wave: "0"
+    - git:
+        repoURL: https://github.com/jonathandieu/dieubernetes
+        revision: HEAD
+        # Opt-in: a cluster gets an app only when
+        # clusters/<cluster>/overrides/<app>.yaml exists. Cluster is path
+        # segment 1. Listed per chart: *.yaml also matches infrastructure
+        # overrides in this directory, and this generator does not expand braces.
+        files:
+          - path: clusters/*/overrides/mealie.yaml
+          - path: clusters/*/overrides/plausible.yaml
+          - path: clusters/*/overrides/changedetection.yaml
+          - path: clusters/*/overrides/dieu-dev.yaml
   template:
     metadata:
-      name: "{{ .app }}-{{ .name }}"
+      name: '{{ .path.filename | trimSuffix ".yaml" }}-{{ index .path.segments 1 }}'
       annotations:
-        argocd.argoproj.io/sync-wave: "{{ .wave }}"
+        argocd.argoproj.io/sync-wave: "0"
     spec:
       project: default
       sources:
@@ -39,16 +36,16 @@ spec:
           ref: values
         - repoURL: https://github.com/jonathandieu/dieubernetes
           targetRevision: HEAD
-          path: "charts/workloads/{{ .app }}"
+          path: 'charts/workloads/{{ .path.filename | trimSuffix ".yaml" }}'
           helm:
-            releaseName: "{{ .app }}"
+            releaseName: '{{ .path.filename | trimSuffix ".yaml" }}'
             valueFiles:
               - values.yaml
-              - "$values/clusters/{{ .name }}/overrides/{{ .app }}.yaml"
+              - '$values/clusters/{{ index .path.segments 1 }}/overrides/{{ .path.filename | trimSuffix ".yaml" }}.yaml'
             ignoreMissingValueFiles: true
       destination:
-        server: "{{ .server }}"
-        namespace: "{{ .namespace }}"
+        name: '{{ index .path.segments 1 }}'
+        namespace: '{{ .path.filename | trimSuffix ".yaml" }}'
       syncPolicy:
         automated:
           prune: true
