@@ -1,0 +1,22 @@
+image:
+  repository: docuseal/docuseal
+  tag: latest
+
+replicas: 1
+
+# Covered by the Cilium gateway *.dieu.dev wildcard. HOST and the HTTPRoute
+# both use this value.
+hostname: docuseal.dieu.dev
+
+# 1Password item title. Field credential holds `openssl rand -hex 64`.
+onePasswordItem: docuseal.secret-key-base
+
+persistence:
+  enabled: true
+  size: 10Gi
+  # storageClassName omitted: cluster default (DOKS do-block-storage).
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
