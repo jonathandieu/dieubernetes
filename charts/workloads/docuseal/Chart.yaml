@@ -1,0 +1,4 @@
+apiVersion: v2
+name: docuseal
+description: DocuSeal — self-hosted document signing (custom chart, SQLite on a PVC)
+version: 0.1.0
