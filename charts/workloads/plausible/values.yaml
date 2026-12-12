@@ -1,6 +1,7 @@
-# Non-secret connection settings. Passwords, SECRET_KEY_BASE, and TOTP_VAULT_KEY
-# live in 1Password item credentials.onePasswordItem (vault 1Password) and are
-# materialized by templates/externalsecret.yaml. Usernames stay here.
+# Non-secret subchart settings. The 1Password item credentials.onePasswordItem
+# (vault 1Password) holds SECRET_KEY_BASE, TOTP_VAULT_KEY, DATABASE_URL, and
+# CLICKHOUSE_DATABASE_URL. templates/externalsecret.yaml copies those fields
+# and derives the Bitnami password keys from the URL userinfo.
 credentials:
   onePasswordItem: plausible.credentials
   secretName: &plausibleCredentials plausible-credentials
@@ -32,7 +33,8 @@ plausible-analytics:  # imio/plausible-analytics
   disableRegistration: true
 
   # The subchart defaults still embed database URLs. Empty wins over those
-  # defaults; templates/externalsecret.yaml builds the URLs the app reads.
+  # defaults. The app reads DATABASE_URL and CLICKHOUSE_DATABASE_URL from the
+  # ExternalSecret, which copies them off the 1Password item.
   databaseURL: ""
   clickhouseDatabaseURL: ""
   # Upstream ships a sample TOTP_VAULT_KEY. The app reads the ESO secret instead.
