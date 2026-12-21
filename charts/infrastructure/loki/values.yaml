@@ -35,6 +35,12 @@ loki:
     # log volume and keeps storage cost near zero.
     limits_config:
       retention_period: 336h
+      # One 24h index/volume query fanned out to 32 subqueries and OOM-killed
+      # the single binary (2026-12-12). Fewer in flight, same results.
+      max_query_parallelism: 8
+      tsdb_max_query_parallelism: 16
+    querier:
+      max_concurrent: 4
     compactor:
       working_directory: /var/loki/compactor
       retention_enabled: true
@@ -46,14 +52,20 @@ loki:
     extraEnvFrom:
       - secretRef:
           name: loki-spaces-credentials
+    # Go GC works harder near this instead of the kernel OOM-killing at the
+    # limit. Keep ~10% under limits.memory.
+    extraEnv:
+      - name: GOMEMLIMIT
+        value: 900MiB
     # Chart default is `resources: {}` (unbounded); explicit limits here since this
     # runs on a small, memory-constrained node alongside everything else.
+    # Steady state is ~415Mi; 512Mi left no room for a single wide query.
     resources:
       requests:
         cpu: 100m
-        memory: 128Mi
-      limits:
         memory: 512Mi
+      limits:
+        memory: 1Gi
   write:
     replicas: 0
   read:

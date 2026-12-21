@@ -54,3 +54,36 @@ plausible-analytics:  # imio/plausible-analytics
       limits:
         cpu: "1"
         memory: 2Gi
+    # Plausible CE's clickhouse/logs.xml, plus the 24.x logs it predates.
+    # system.metric_log (~1,500 columns) could not merge under 2Gi, and each
+    # failed merge logged a stack trace: 85% of all Loki volume. Warning-level
+    # console logging; query_log kept with a 30d TTL for debugging.
+    extraOverrides: |
+      <clickhouse>
+        <logger>
+          <level>warning</level>
+          <console>true</console>
+        </logger>
+        <query_log replace="1">
+          <database>system</database>
+          <table>query_log</table>
+          <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+          <engine>
+            ENGINE = MergeTree
+            PARTITION BY event_date
+            ORDER BY (event_time)
+            TTL event_date + interval 30 day
+            SETTINGS ttl_only_drop_parts=1
+          </engine>
+        </query_log>
+        <metric_log remove="remove" />
+        <asynchronous_metric_log remove="remove" />
+        <query_thread_log remove="remove" />
+        <text_log remove="remove" />
+        <trace_log remove="remove" />
+        <session_log remove="remove" />
+        <part_log remove="remove" />
+        <error_log remove="remove" />
+        <query_metric_log remove="remove" />
+        <processors_profile_log remove="remove" />
+      </clickhouse>
