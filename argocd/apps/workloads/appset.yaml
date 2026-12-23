@@ -26,6 +26,9 @@ spec:
                 - app: dieu-dev
                   namespace: dieu-dev
                   wave: "0"
+                - app: docuseal
+                  namespace: docuseal
+                  wave: "0"
   template:
     metadata:
       name: "{{ .app }}-{{ .name }}"
