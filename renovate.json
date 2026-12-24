@@ -1,4 +1,26 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"]
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "description": "Argo CD chart and image patches land in one PR",
+      "matchPackageNames": ["argo-cd", "quay.io/argoproj/argocd"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "argo-cd"
+    },
+    {
+      "description": "Argo CD chart majors need approval on the Dependency Dashboard",
+      "matchDatasources": ["helm"],
+      "matchPackageNames": ["argo-cd"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Argo CD minors and majors need a matching chart, so approve by hand",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["quay.io/argoproj/argocd"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    }
+  ]
 }

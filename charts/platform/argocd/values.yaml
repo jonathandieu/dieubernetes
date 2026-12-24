@@ -1,0 +1,30 @@
+argo-cd:
+  # No 3.4-line chart ships an appVersion past v3.4.6. Drop this override
+  # once the chart's appVersion reaches the pinned tag.
+  global:
+    image:
+      repository: quay.io/argoproj/argocd
+      tag: v3.4.16
+
+  # Replaces the chart default, so ServerSideApply=true must stay. The
+  # ApplicationSet CRD is too large for client-side apply.
+  crds:
+    annotations:
+      argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false,Delete=false
+
+  applicationSet:
+    enabled: true
+
+  configs:
+    params:
+      server.insecure: true
+    # admin.password and server.secretkey live only on the cluster. Setting
+    # argocdServerAdminPassword, or any field that renders a data block,
+    # puts secrets in a public repo. Never sync this chart with Replace=true:
+    # a replace drops keys this chart does not render.
+    secret:
+      createSecret: true
+
+  server:
+    service:
+      type: ClusterIP
