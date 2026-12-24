@@ -29,6 +29,9 @@ spec:
                 - app: docuseal
                   namespace: docuseal
                   wave: "0"
+                - app: mealie-hud
+                  namespace: mealie-hud
+                  wave: "0"
   template:
     metadata:
       name: "{{ .app }}-{{ .name }}"

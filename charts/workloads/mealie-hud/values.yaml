@@ -1,0 +1,32 @@
+# Static app plus a read-only proxy to Mealie. Source: jonathandieu/mealie-hud.
+
+image:
+  repository: ghcr.io/jonathandieu/mealie-hud
+  tag: "0.1.0"
+
+replicas: 1
+
+httproute:
+  hostnames:
+    - mealie-hud.dieu.dev
+
+# The mealie chart's Service in the same cluster.
+mealieUpstream: http://mealie.mealie.svc.cluster.local:9000
+
+# false: each device keeps its own Mealie token, added with a setup link.
+# true: nginx adds the token below, and anyone with the URL can read recipes
+# and the meal plan. Create the 1Password item before turning this on.
+publicRead:
+  enabled: false
+  onePasswordItem: mealie.api-token
+
+ghcrPull:
+  username: jonathandieu
+  onePasswordItem: github.ghcr-pull
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 64Mi

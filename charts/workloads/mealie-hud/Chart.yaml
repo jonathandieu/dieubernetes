@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mealie-hud
+description: Mealie HUD, a cooking display for Meta Ray-Ban Display glasses
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
